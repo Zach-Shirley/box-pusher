@@ -99,3 +99,4 @@ html, body { margin: 0; height: 100%; background: #2b2440; overflow: hidden; tou
 @media (max-height: 520px) { .tools { bottom: 8px; } .tool { padding: 8px 14px; } }
 .pill, .tool { white-space: nowrap; }
 @media (max-width: 460px) { .pill .lbl.opt { display: none; } .pill { padding: 6px 11px; } .pill b { font-size: 16px; } .hud { gap: 6px; } }
+@media (max-height: 500px) { .banner { top: 9%; font-size: 24px; } }

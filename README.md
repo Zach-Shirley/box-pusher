@@ -62,6 +62,10 @@ All music and sound effects are synthesised in code with Web Audio (`src/audio.t
   - on phones, level 1 solved by real swipes, and tap-to-walk;
   - the service worker registers;
   - no console errors.
+- A separate AI play-test of the live game solved all 24 levels in par, by keys and by taps.
+  - It found that an undo pressed within about 0.4 s of the winning push still counted the level as solved. Fixed in v1.1: input is locked while the winning push plays out.
+  - It found that fast key presses were dropped beyond 3 queued moves. Fixed in v1.1: a whole 14-move solution typed at 0 ms spacing now plays out in full.
+  - Also fixed: moves typed before a pause no longer run on resume; ★★ now means at most 1.5× par, rounded down; a perfect clear offers "Play again"; the level banner sits higher in landscape.
 - Not tested: real phones and how the music sounds on phone speakers.
 
 ## Known limitations

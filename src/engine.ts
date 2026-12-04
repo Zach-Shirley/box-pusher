@@ -71,7 +71,7 @@ export class Puzzle {
   }
   restart() { this.player = this.start.player; this.boxes = [...this.start.boxes]; this.moves = 0; this.pushes = 0; this.history = []; }
   /** Stars: at or under par = 3, within 1.5× par = 2, otherwise 1. */
-  stars(moves = this.moves) { return moves <= this.def.par ? 3 : moves <= Math.ceil(this.def.par * 1.5) ? 2 : 1; }
+  stars(moves = this.moves) { return moves <= this.def.par ? 3 : moves <= Math.floor(this.def.par * 1.5) ? 2 : 1; }
   /** A box stuck in a corner that isn't a goal can never be moved again. */
   stuckBoxes(): number[] {
     const out: number[] = [];

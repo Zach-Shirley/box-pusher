@@ -44,7 +44,7 @@ describe('Box Pusher', () => {
   }, 120000);
   it('stars: par = 3, within 1.5x = 2, else 1', () => {
     const p = new Puzzle(LEVELS[0]);
-    expect(p.stars(LEVELS[0].par)).toBe(3); expect(p.stars(Math.ceil(LEVELS[0].par * 1.5))).toBe(2); expect(p.stars(999)).toBe(1);
+    expect(p.stars(LEVELS[0].par)).toBe(3); expect(p.stars(Math.floor(LEVELS[0].par * 1.5))).toBe(2); expect(p.stars(999)).toBe(1);
   });
 });
 describe('solution', () => {

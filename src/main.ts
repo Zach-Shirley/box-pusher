@@ -26,6 +26,8 @@ let anim = { t: 1, from: 0, boxFrom: -1, boxTo: -1 };
 let facing: Dir = 'down';
 let bumpT = 0;
 const queue: Dir[] = [];
+const QMAX = 30;   // moves typed ahead are kept, so fast key presses aren't lost
+let winTimer = 0; // the winning push plays out briefly before the clear screen; input is locked meanwhile
 const sparkles: { x: number; y: number; t: number; c: string }[] = [];
 
 function resize() {
@@ -144,7 +146,7 @@ function doMove(d: Dir) {
     if (st.length && st.includes(r.boxTo!)) sfx('stuck');
   } else sfx('step', pz.moves);
   hud();
-  if (r.won) setTimeout(win, 380);
+  if (r.won) { queue.length = 0; winTimer = window.setTimeout(win, 380); }
 }
 function burst(cell: number) {
   const [x, y] = cellXY(cell);
@@ -162,6 +164,7 @@ function banner(text: string) { const b = $('banner'); b.textContent = text; b.c
 
 // ---------- states ----------
 function start(i: number) {
+  clearTimeout(winTimer); winTimer = 0;
   levelIdx = i; pz = new Puzzle(LEVELS[i]); inside = pz.inside(); layout();
   anim = { t: 1, from: pz.player, boxFrom: -1, boxTo: -1 }; facing = 'down'; queue.length = 0;
   state = 'play'; hideAll(); $('hud').hidden = false; $('tools').hidden = false;
@@ -170,7 +173,8 @@ function start(i: number) {
   localStorage.setItem(`${KEY}.last`, String(i));
 }
 function win() {
-  if (state !== 'play') return;
+  winTimer = 0;
+  if (state !== 'play' || pz.onGoal !== pz.boxes.length) return;
   state = 'won'; setPlaying(false); sfx('win');
   const best = store.best, prev = best[levelIdx] || 0, record = !prev || pz.moves < prev;
   if (record) { best[levelIdx] = pz.moves; store.best = best; }
@@ -178,13 +182,14 @@ function win() {
   $('end-title').textContent = levelIdx === LEVELS.length - 1 && solvedCount() === LEVELS.length ? 'Every level done!' : 'Level clear!';
   $('end-stars').innerHTML = '★'.repeat(s) + `<i style="color:rgba(255,255,255,.25);font-style:normal">${'★'.repeat(3 - s)}</i>`;
   $('end-text').textContent = `${pz.moves} moves (${pz.pushes} pushes). Par is ${pz.def.par}.` +
-    (s === 3 ? ' Perfect: that\'s the fewest possible!' : ` Finish in ${s === 2 ? pz.def.par : Math.ceil(pz.def.par * 1.5)} moves for ${s === 2 ? '★★★' : '★★'}.`) +
+    (s === 3 ? ' Perfect: that\'s the fewest possible!' : ` Finish in ${s === 2 ? pz.def.par : Math.floor(pz.def.par * 1.5)} moves for ${s === 2 ? '★★★' : '★★'}.`) +
     (prev && record ? ` New best (was ${prev}).` : prev ? ` Your best is ${prev}.` : '');
   $('end-next').hidden = levelIdx >= LEVELS.length - 1;
+  $('end-retry').textContent = s === 3 ? 'Play again' : 'Try for fewer moves';
   $('tools').hidden = true; $('stuck').hidden = true;
   show('end');
 }
-function pause() { if (state !== 'play') return; state = 'paused'; setPlaying(false); show('paused'); (document.activeElement as HTMLElement | null)?.blur(); }
+function pause() { if (state !== 'play' || winTimer) return; state = 'paused'; queue.length = 0; setPlaying(false); show('paused'); (document.activeElement as HTMLElement | null)?.blur(); }
 function resume() { if (state !== 'paused') return; state = 'play'; hideAll(); setPlaying(true); }
 
 const OVERLAYS = ['menu', 'levels', 'how', 'paused', 'end'];
@@ -231,8 +236,8 @@ click('end-retry', () => start(levelIdx));
 click('end-levels', openLevels);
 click('music-btn', () => { setMusic(!getPrefs().music); syncToggles(); });
 click('sfx-btn', () => { setSfx(!getPrefs().sfx); syncToggles(); });
-$('undo').addEventListener('click', () => { unlock(); if (state === 'play' && pz.undo()) { queue.length = 0; anim.t = 1; sfx('undo'); hud(); } });
-$('reset').addEventListener('click', () => { unlock(); if (state === 'play' && pz.moves) { pz.restart(); queue.length = 0; anim.t = 1; sfx('undo'); hud(); } });
+$('undo').addEventListener('click', () => { unlock(); if (state === 'play' && !winTimer && pz.undo()) { queue.length = 0; anim.t = 1; sfx('undo'); hud(); } });
+$('reset').addEventListener('click', () => { unlock(); if (state === 'play' && !winTimer && pz.moves) { pz.restart(); queue.length = 0; anim.t = 1; sfx('undo'); hud(); } });
 
 const KEYS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' };
 addEventListener('keydown', e => {
@@ -240,7 +245,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (state === 'play') return pause(); if (state === 'paused') return resume(); if (!$('how').hidden || !$('levels').hidden) return openMenu(); }
   if (state === 'play') {
     const d = KEYS[e.code];
-    if (d) { e.preventDefault(); if (queue.length < 3) queue.push(d); return; }
+    if (d) { e.preventDefault(); if (queue.length < QMAX && !winTimer) queue.push(d); return; }
     if (e.code === 'KeyZ' || e.code === 'KeyU' || e.code === 'Backspace') { e.preventDefault(); $('undo').click(); return; }
     if (e.code === 'KeyR') { $('reset').click(); return; }
   }
@@ -255,11 +260,11 @@ cv.addEventListener('pointerup', e => {
   const dx = e.clientX - down.x, dy = e.clientY - down.y; down = null;
   if (Math.hypot(dx, dy) > 24) {
     const d: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-    if (queue.length < 3) queue.push(d);
+    if (queue.length < QMAX && !winTimer) queue.push(d);
     return;
   }
   const cx = Math.floor((e.clientX - ox) / C), cy = Math.floor((e.clientY - oy) / C);
-  if (cx < 0 || cy < 0 || cx >= pz.W || cy >= pz.H) return;
+  if (winTimer || cx < 0 || cy < 0 || cx >= pz.W || cy >= pz.H) return;
   const target = cy * pz.W + cx, px = pz.player % pz.W, py = Math.floor(pz.player / pz.W);
   // tapping a crate right next to you pushes it
   if (pz.boxAt(target) >= 0 && Math.abs(cx - px) + Math.abs(cy - py) === 1) { queue.push(cx > px ? 'right' : cx < px ? 'left' : cy > py ? 'down' : 'up'); return; }
