@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#2b2440" />
+    <meta name="description" content="Box Pusher: help a little robot push every crate onto a glowing pad. 24 warehouse puzzles, each one checked solvable, with par moves for three stars." />
+    <meta property="og:title" content="Box Pusher" />
+    <meta property="og:description" content="Push every crate onto a glowing pad: 24 warehouse puzzles with undo and three-star par moves." />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <title>Box Pusher</title>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+
+    <div class="hud" id="hud" hidden>
+      <div class="pill"><b id="h-level">Level 1</b></div>
+      <div class="pill"><span class="lbl opt">Moves</span><b id="h-moves">0</b><span class="lbl" id="h-par">par 0</span></div>
+      <div class="pill"><span class="lbl opt">Crates</span><b id="h-crates">0/0</b></div>
+      <button class="pill btn-pause" id="pause" type="button" aria-label="Pause">❚❚</button>
+    </div>
+    <div class="stuck" id="stuck" hidden>A crate is stuck in a corner. Undo!</div>
+    <div class="tools" id="tools" hidden>
+      <button class="tool" id="undo" type="button">↶ Undo</button>
+      <button class="tool" id="reset" type="button">⟲ Restart</button>
+    </div>
+    <div class="banner" id="banner"></div>
+
+    <section class="overlay" id="menu">
+      <div class="panel">
+        <h1 class="logo">Box <span>Pusher</span></h1>
+        <p class="tag">Push every crate onto a glowing pad.</p>
+        <button class="btn primary" id="play" type="button">Play</button>
+        <button class="btn" id="levels-btn" type="button">Levels</button>
+        <button class="btn" id="how-btn" type="button">How to play</button>
+        <div class="toggles">
+          <button class="chip" id="music-btn" type="button" aria-pressed="true">♪ Music</button>
+          <button class="chip" id="sfx-btn" type="button" aria-pressed="true">🔊 Sound</button>
+        </div>
+        <p class="records" id="records"></p>
+      </div>
+    </section>
+
+    <section class="overlay" id="levels" hidden>
+      <div class="panel wide">
+        <div class="panel-head"><button class="btn ghost" id="levels-back" type="button">‹ Back</button><h2>Levels</h2></div>
+        <div class="level-grid" id="level-grid"></div>
+      </div>
+    </section>
+
+    <section class="overlay" id="how" hidden>
+      <div class="panel">
+        <h2>How to play</h2>
+        <ul class="how">
+          <li>Move the robot with the <b>arrow keys</b> or <b>WASD</b>. On a phone, <b>swipe</b>, or <b>tap</b> a floor square to walk there.</li>
+          <li>Walk into a crate to <b>push</b> it. You can only push, never pull, and only one crate at a time.</li>
+          <li>Get every crate onto a glowing <b>pad</b> to finish the level.</li>
+          <li>A crate pushed into a corner can't come out again. Use <b>Undo</b> (Z or Backspace) or <b>Restart</b> (R).</li>
+          <li>Finish in the <b>par</b> number of moves (the fewest possible) for ★★★, or within half as many again for ★★.</li>
+          <li>Finishing a level opens the next ones. You can skip ahead up to three levels. Esc or P pauses.</li>
+        </ul>
+        <button class="btn primary" id="how-close" type="button">Got it</button>
+      </div>
+    </section>
+
+    <section class="overlay" id="paused" hidden>
+      <div class="panel">
+        <h2>Paused</h2>
+        <button class="btn primary" id="resume" type="button">Resume</button>
+        <button class="btn" id="to-levels" type="button">Levels</button>
+        <button class="btn" id="quit" type="button">Main menu</button>
+      </div>
+    </section>
+
+    <section class="overlay" id="end" hidden>
+      <div class="panel">
+        <h2 id="end-title">Level clear!</h2>
+        <p class="end-stars" id="end-stars"></p>
+        <p class="tag" id="end-text"></p>
+        <button class="btn primary" id="end-next" type="button">Next level</button>
+        <button class="btn" id="end-retry" type="button">Try for fewer moves</button>
+        <button class="btn" id="end-levels" type="button">Levels</button>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
