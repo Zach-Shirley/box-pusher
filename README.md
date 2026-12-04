@@ -1,6 +1,6 @@
 # Box Pusher
 
-**Status: Finished (v1.0, December 2026).** Playable on desktop and phones, installable, plays offline.
+**Status: Finished (v1.1, December 2026).** Playable on desktop and phones, installable, plays offline.
 
 A box-pushing puzzle game. Help a little robot push every crate onto a glowing pad in 24 warehouse puzzles. You can only push, never pull, so every move counts. Each level is checked solvable by a computer search, which also gives the par (the fewest possible moves) for three stars.
 
@@ -14,7 +14,7 @@ A box-pushing puzzle game. Help a little robot push every crate onto a glowing p
 - Walk into a crate to push it. One crate at a time, and never pull.
 - Get every crate onto a glowing pad to finish the level.
 - A crate pushed into a corner can never come out. It turns red and a "stuck" note appears. Undo (Z, U or Backspace) or Restart (R).
-- Finish in par moves for ★★★, or within 1.5× par for ★★.
+- Finish in par moves for ★★★, or within 1.5× par (rounded down) for ★★.
 - Finishing a level opens the next ones, and you can skip up to three levels ahead. Esc or P pauses.
 
 ## Run it locally
