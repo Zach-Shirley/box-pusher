@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#2b2440" />
-    <meta name="description" content="Box Pusher: help a little robot push every crate onto a glowing pad. 24 warehouse puzzles, each one checked solvable, with par moves for three stars." />
+    <meta name="description" content="Box Pusher: help a little robot push every crate onto a glowing pad. 28 warehouse puzzles, each one checked solvable, with par moves for three stars." />
     <meta property="og:title" content="Box Pusher" />
-    <meta property="og:description" content="Push every crate onto a glowing pad: 24 warehouse puzzles with undo and three-star par moves." />
+    <meta property="og:description" content="Push every crate onto a glowing pad: 28 warehouse puzzles with undo and three-star par moves." />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icon-192.png" />
     <link rel="manifest" href="manifest.webmanifest" />
@@ -21,6 +21,7 @@
       <div class="pill"><span class="lbl opt">Crates</span><b id="h-crates">0/0</b></div>
       <button class="pill btn-pause" id="pause" type="button" aria-label="Pause">❚❚</button>
     </div>
+    <div class="tip" id="tip" hidden></div>
     <div class="stuck" id="stuck" hidden>A crate is stuck in a corner. Undo!</div>
     <div class="tools" id="tools" hidden>
       <button class="tool" id="undo" type="button">↶ Undo</button>

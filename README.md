@@ -2,7 +2,7 @@
 
 **Status: Finished (v1.1, December 2026).** Playable on desktop and phones, installable, plays offline.
 
-A box-pushing puzzle game. Help a little robot push every crate onto a glowing pad in 24 warehouse puzzles. You can only push, never pull, so every move counts. Each level is checked solvable by a computer search, which also gives the par (the fewest possible moves) for three stars.
+A box-pushing puzzle game. Help a little robot push every crate onto a glowing pad in 28 warehouse puzzles. You can only push, never pull, so every move counts. Each level is checked solvable by a computer search, which also gives the par (the fewest possible moves) for three stars.
 
 **Play:** https://zach-shirley.github.io/box-pusher/
 
@@ -34,7 +34,7 @@ On Git Bash for Windows, set `MSYS_NO_PATHCONV=1` before passing `BASE_PATH`. Wh
 Vite and TypeScript with no runtime dependencies, drawn on a 2D canvas.
 
 - `src/engine.ts` holds the rules: moving and pushing, undo history, restart, stars, stuck-corner detection, and the shortest walking path for tap-to-walk. It also has a breadth-first solver that finds the fewest-moves solution.
-- `scripts/gen-levels.mjs` made the 24 levels.
+- `scripts/gen-levels.mjs` made 24 of the 28 levels; the first four are hand-made warm-ups.
   1. It builds a random little room and places goals in it.
   2. Starting from the solved position, it searches backwards with "pull" moves to find the start that needs the most pushes.
   3. A forward search then gives the exact par.
@@ -51,7 +51,7 @@ All music and sound effects are synthesised in code with Web Audio (`src/audio.t
   - undo and restart;
   - corner-stuck detection;
   - tap-to-walk paths avoid crates;
-  - all 24 levels re-solved with par equal to the true fewest moves;
+  - all 28 levels re-solved with par equal to the true fewest moves;
   - stars;
   - playing the solver's path wins in exactly par moves.
 - Headless Chromium (Playwright):
@@ -62,7 +62,7 @@ All music and sound effects are synthesised in code with Web Audio (`src/audio.t
   - on phones, level 1 solved by real swipes, and tap-to-walk;
   - the service worker registers;
   - no console errors.
-- A separate AI play-test of the live game solved all 24 levels in par, by keys and by taps.
+- A separate AI play-test of the live game solved the original 24 levels in par, by keys and by taps.
   - It found that an undo pressed within about 0.4 s of the winning push still counted the level as solved. Fixed in v1.1: input is locked while the winning push plays out.
   - It found that fast key presses were dropped beyond 3 queued moves. Fixed in v1.1: a whole 14-move solution typed at 0 ms spacing now plays out in full.
   - Also fixed: moves typed before a pause no longer run on resume; ★★ now means at most 1.5× par, rounded down; a perfect clear offers "Play again"; the level banner sits higher in landscape.
@@ -70,7 +70,7 @@ All music and sound effects are synthesised in code with Web Audio (`src/audio.t
 
 ## Known limitations
 
-- 24 fixed levels. Best moves per level are stored per device (localStorage).
+- 28 fixed levels. Best moves per level are stored per device (localStorage).
 - Only crates stuck in corners are flagged. Some other dead positions (like two crates side by side against a wall) aren't detected; Undo still gets you out.
 
 ## Story

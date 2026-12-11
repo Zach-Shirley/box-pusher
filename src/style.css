@@ -100,3 +100,8 @@ html, body { margin: 0; height: 100%; background: #2b2440; overflow: hidden; tou
 .pill, .tool { white-space: nowrap; }
 @media (max-width: 460px) { .pill .lbl.opt { display: none; } .pill { padding: 6px 11px; } .pill b { font-size: 16px; } .hud { gap: 6px; } }
 @media (max-height: 500px) { .banner { top: 9%; font-size: 24px; } }
+
+.tip { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); padding: 9px 16px; border-radius: 18px; font-weight: 800; text-align: center; background: rgba(126, 240, 200, .16); color: #c9ffe8; pointer-events: none; }
+.tip[hidden] { display: none; }
+@media (max-height: 520px) { .tip { bottom: 56px; padding: 5px 14px; font-size: 13px; } }
+.level-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }

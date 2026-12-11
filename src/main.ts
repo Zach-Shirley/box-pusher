@@ -12,8 +12,11 @@ const store = {
   set best(v: number[]) { localStorage.setItem(`${KEY}.best`, JSON.stringify(v)); },
 };
 const SKIP = 3;   // how many unsolved levels ahead are open
-const solvedCount = () => store.best.filter(Boolean).length;
-const isOpen = (i: number) => { const b = store.best; let firstUnsolved = 0; while (b[firstUnsolved]) firstUnsolved++; return !!b[i] || i < firstUnsolved + SKIP; };
+const bestOf = (i: number) => store.best[LEVELS[i].id] || 0;
+const solvedCount = () => LEVELS.filter((_, i) => bestOf(i)).length;
+// the warm-ups (ids 24 and up) came later: someone who already solved puzzles isn't sent back to them
+const pending = (i: number) => !bestOf(i) && !(LEVELS[i].id >= 24 && store.best.slice(0, 24).some(Boolean));
+const isOpen = (i: number) => !pending(i) || LEVELS.slice(0, i).filter((_, j) => pending(j)).length < SKIP;
 
 type State = 'menu' | 'play' | 'paused' | 'won';
 let state = 'menu' as State;
@@ -152,6 +155,11 @@ function burst(cell: number) {
   const [x, y] = cellXY(cell);
   for (let i = 0; i < 10; i++) sparkles.push({ x: x + C * (0.2 + Math.random() * 0.6), y: y + C * (0.3 + Math.random() * 0.5), t: Math.random() * 0.3, c: 'rgba(160, 255, 220, A)' });
 }
+const coarse = matchMedia('(pointer: coarse)').matches;
+const TIPS = [
+  coarse ? 'Swipe right to push the crate onto the ring' : 'Press → to push the crate onto the ring',
+  'You can only push. Walk around to get behind the crate.',
+];
 function hud() {
   $('h-level').textContent = W < 460 ? `Lv ${levelIdx + 1}` : `Level ${levelIdx + 1}`;
   $('h-moves').textContent = String(pz.moves);
@@ -159,6 +167,10 @@ function hud() {
   $('h-crates').textContent = `${pz.onGoal}/${pz.boxes.length}`;
   $<HTMLButtonElement>('undo').disabled = !pz.canUndo;
   $('stuck').hidden = !pz.stuckBoxes().length;
+  // the first two levels explain themselves
+  const tip = !bestOf(levelIdx) && TIPS[levelIdx];
+  $('tip').hidden = !tip || state !== 'play' || winTimer > 0;
+  if (tip) $('tip').textContent = tip;
 }
 function banner(text: string) { const b = $('banner'); b.textContent = text; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
 
@@ -176,8 +188,8 @@ function win() {
   winTimer = 0;
   if (state !== 'play' || pz.onGoal !== pz.boxes.length) return;
   state = 'won'; setPlaying(false); sfx('win');
-  const best = store.best, prev = best[levelIdx] || 0, record = !prev || pz.moves < prev;
-  if (record) { best[levelIdx] = pz.moves; store.best = best; }
+  const best = store.best, prev = bestOf(levelIdx), record = !prev || pz.moves < prev;
+  if (record) { best[LEVELS[levelIdx].id] = pz.moves; store.best = best; }
   const s = pz.stars();
   $('end-title').textContent = levelIdx === LEVELS.length - 1 && solvedCount() === LEVELS.length ? 'Every level done!' : 'Level clear!';
   $('end-stars').innerHTML = '★'.repeat(s) + `<i style="color:rgba(255,255,255,.25);font-style:normal">${'★'.repeat(3 - s)}</i>`;
@@ -186,7 +198,7 @@ function win() {
     (prev && record ? ` New best (was ${prev}).` : prev ? ` Your best is ${prev}.` : '');
   $('end-next').hidden = levelIdx >= LEVELS.length - 1;
   $('end-retry').textContent = s === 3 ? 'Play again' : 'Try for fewer moves';
-  $('tools').hidden = true; $('stuck').hidden = true;
+  $('tools').hidden = true; $('stuck').hidden = true; $('tip').hidden = true;
   show('end');
 }
 function pause() { if (state !== 'play' || winTimer) return; state = 'paused'; queue.length = 0; setPlaying(false); show('paused'); (document.activeElement as HTMLElement | null)?.blur(); }
@@ -198,12 +210,13 @@ function show(id: string) {
   $(id).querySelector<HTMLElement>('.btn.primary, .level:not(:disabled), .btn')?.focus({ preventScroll: true });
 }
 function hideAll() { for (const o of OVERLAYS) $(o).hidden = true; }
+
 function syncToggles() { const p = getPrefs(); $('music-btn').setAttribute('aria-pressed', String(p.music)); $('sfx-btn').setAttribute('aria-pressed', String(p.sfx)); }
-function nextLevel() { const b = store.best; let i = 0; while (b[i] && i < LEVELS.length - 1) i++; return i; }
+function nextLevel() { const i = LEVELS.findIndex((_, j) => pending(j)); return i < 0 ? Math.max(0, LEVELS.findIndex((_, j) => !bestOf(j))) : i; }
 function openMenu() {
   state = 'menu'; setPlaying(false);
-  $('hud').hidden = true; $('tools').hidden = true; $('stuck').hidden = true;
-  const n = solvedCount(), stars = store.best.reduce((a, m, i) => a + (m ? new Puzzle(LEVELS[i]).stars(m) : 0), 0);
+  $('hud').hidden = true; $('tools').hidden = true; $('stuck').hidden = true; $('tip').hidden = true;
+  const n = solvedCount(), stars = LEVELS.reduce((a, lv, i) => a + (bestOf(i) ? new Puzzle(lv).stars(bestOf(i)) : 0), 0);
   $('records').textContent = n ? `Solved ${n}/${LEVELS.length} · ${stars}/${LEVELS.length * 3} ★` : '';
   $('play').textContent = n ? (n === LEVELS.length ? 'Play again' : `Continue: level ${nextLevel() + 1}`) : 'Play';
   // a calm demo board behind the menu
@@ -211,9 +224,8 @@ function openMenu() {
   syncToggles(); show('menu');
 }
 function openLevels() {
-  const best = store.best;
   $('level-grid').innerHTML = LEVELS.map((lv, i) => {
-    const open = isOpen(i), m = best[i], s = m ? new Puzzle(lv).stars(m) : 0;
+    const open = isOpen(i), m = bestOf(i), s = m ? new Puzzle(lv).stars(m) : 0;
     const boxes = lv.rows.join('').split('').filter(c => c === '$' || c === '*').length;
     return `<button class="level" type="button" data-i="${i}" ${open ? '' : 'disabled'}><b>${i + 1}</b><span>${boxes} crate${boxes > 1 ? 's' : ''}</span>${open ? `<span class="st">${'★'.repeat(s)}<i>${'★'.repeat(3 - s)}</i></span><em>${m ? `best ${m} · par ${lv.par}` : `par ${lv.par}`}</em>` : '<span class="lock">🔒</span>'}</button>`;
   }).join('');
