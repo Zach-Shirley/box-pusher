@@ -11,9 +11,14 @@ const KEY = 'box-pusher';
 const store = {
   get best(): number[] { try { const v = JSON.parse(localStorage.getItem(`${KEY}.best`) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } },
   set best(v: number[]) { localStorage.setItem(`${KEY}.best`, JSON.stringify(v)); },
+  /** ids of levels whose best was made with a hint: those show two stars at most */
+  get hinted(): number[] { try { const v = JSON.parse(localStorage.getItem(`${KEY}.hinted`) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } },
+  set hinted(v: number[]) { localStorage.setItem(`${KEY}.hinted`, JSON.stringify(v)); },
 };
 const SKIP = 3;   // how many unsolved levels ahead are open
 const bestOf = (i: number) => store.best[LEVELS[i].id] || 0;
+const helped = (i: number) => store.hinted.includes(LEVELS[i].id);
+const starsOf = (i: number) => bestOf(i) ? Math.min(helped(i) ? 2 : 3, new Puzzle(LEVELS[i]).stars(bestOf(i))) : 0;
 const solvedCount = () => LEVELS.filter((_, i) => bestOf(i)).length;
 // the warm-ups (ids 24 and up) came later: someone who already solved puzzles isn't sent back to them
 const pending = (i: number) => !bestOf(i) && !(LEVELS[i].id >= 24 && store.best.slice(0, 24).some(Boolean));
@@ -210,10 +215,10 @@ function burst(cell: number) {
 }
 const coarse = matchMedia('(pointer: coarse)').matches;
 const TIPS = [
-  coarse ? 'Swipe right to push the crate onto the ring' : 'Press → to push the crate onto the ring',
-  'You can only push. Walk around to get behind the crate.',
-  '', '',
-  'Not sure where to start? Hint shows the next push.',
+  coarse ? 'Swipe to move. Go right to push the crate onto the ring' : 'Move with the arrow keys. Press → to push the crate onto the ring',
+  coarse ? 'You can only push. Tap the floor to walk behind the crate.' : 'You can only push. Walk around to get behind the crate.',
+  'Pushed it the wrong way? Undo takes back one move at a time.',
+  'Stuck? Hint shows the next push.',
 ];
 function hud() {
   $('h-level').textContent = W < 460 ? `Lv ${levelIdx + 1}` : `Level ${levelIdx + 1}`;
@@ -250,11 +255,14 @@ function win() {
   winTimer = 0;
   if (state !== 'play' || pz.onGoal !== pz.boxes.length) return;
   state = 'won'; setPlaying(false); sfx('win');
-  const best = store.best, prev = bestOf(levelIdx), par = pz.def.par;
-  const moves = hinted ? Math.max(pz.moves, par + 1) : pz.moves;   // three stars are for working it out yourself
+  const best = store.best, prev = bestOf(levelIdx);
+  const id = LEVELS[levelIdx].id, moves = pz.moves, wasHelped = helped(levelIdx);
   const record = !prev || moves < prev;
-  if (record) { best[LEVELS[levelIdx].id] = moves; store.best = best; }
-  const s = pz.stars(moves);
+  if (record) { best[id] = moves; store.best = best; }
+  // a best keeps its hint mark until it is beaten, or matched without one
+  if (record && hinted) store.hinted = [...new Set([...store.hinted, id])];
+  else if (wasHelped && !hinted && moves <= prev) store.hinted = store.hinted.filter(x => x !== id);
+  const s = Math.min(hinted ? 2 : 3, pz.stars());   // three stars are for working it out yourself
   $('end-title').textContent = levelIdx === LEVELS.length - 1 && solvedCount() === LEVELS.length ? 'Every level done!' : 'Level clear!';
   $('end-stars').innerHTML = '★'.repeat(s) + `<i style="color:rgba(255,255,255,.25);font-style:normal">${'★'.repeat(3 - s)}</i>`;
   $('end-text').textContent = `${pz.moves} moves (${pz.pushes} pushes). Par is ${pz.def.par}.` +
@@ -280,7 +288,7 @@ function nextLevel() { const i = LEVELS.findIndex((_, j) => pending(j)); return 
 function openMenu() {
   state = 'menu'; setPlaying(false);
   $('hud').hidden = true; $('tools').hidden = true; $('stuck').hidden = true; $('tip').hidden = true;
-  const n = solvedCount(), stars = LEVELS.reduce((a, lv, i) => a + (bestOf(i) ? new Puzzle(lv).stars(bestOf(i)) : 0), 0);
+  const n = solvedCount(), stars = LEVELS.reduce((a, _, i) => a + starsOf(i), 0);
   $('records').textContent = n ? `Solved ${n}/${LEVELS.length} · ${stars}/${LEVELS.length * 3} ★` : '';
   $('play').textContent = n ? (n === LEVELS.length ? 'Play again' : `Continue: level ${nextLevel() + 1}`) : 'Play';
   // a calm demo board behind the menu
@@ -290,7 +298,7 @@ function openMenu() {
 }
 function openLevels() {
   $('level-grid').innerHTML = LEVELS.map((lv, i) => {
-    const open = isOpen(i), m = bestOf(i), s = m ? new Puzzle(lv).stars(m) : 0;
+    const open = isOpen(i), m = bestOf(i), s = starsOf(i);
     const boxes = lv.rows.join('').split('').filter(c => c === '$' || c === '*').length;
     return `<button class="level" type="button" data-i="${i}" ${open ? '' : 'disabled'}><b>${i + 1}</b><span>${boxes} crate${boxes > 1 ? 's' : ''}</span>${open ? `<span class="st">${'★'.repeat(s)}<i>${'★'.repeat(3 - s)}</i></span><em>${m ? `best ${m} · par ${lv.par}` : `par ${lv.par}`}</em>` : '<span class="lock">🔒</span>'}</button>`;
   }).join('');
@@ -303,7 +311,7 @@ click('play', () => start(solvedCount() === LEVELS.length ? 0 : nextLevel()));
 click('levels-btn', openLevels);
 click('levels-back', openMenu);
 click('how-btn', () => show('how'));
-click('how-close', () => { localStorage.setItem(`${KEY}.seenHow`, '1'); openMenu(); });
+click('how-close', openMenu);
 click('pause', pause);
 click('resume', resume);
 click('to-levels', openLevels);
@@ -357,5 +365,5 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorke
 
 (window as unknown as Record<string, unknown>).__box = { get state() { return state; }, get puzzle() { return pz; }, get layout() { return { C, ox, oy }; }, get hint() { return hint; }, movesLeft: () => guide.movesLeft(), start, solution: (i: number) => solution(LEVELS[i]) };
 
-if (!localStorage.getItem(`${KEY}.seenHow`)) { openMenu(); show('how'); } else openMenu();
+openMenu();
 requestAnimationFrame(frame);

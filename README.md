@@ -10,6 +10,7 @@ A box-pushing puzzle game. Help a little robot push every crate onto a glowing p
 
 ## How to play
 
+- The first four levels explain moving, pushing, Undo and Hint as you play; the full rules are behind How to play.
 - Move the robot with the arrow keys or WASD. On a phone, swipe, or tap a floor square to walk there (tap a crate next to you to push it).
 - Walk into a crate to push it. One crate at a time, and never pull.
 - Get every crate onto a glowing pad to finish the level.
@@ -76,7 +77,6 @@ All music and sound effects are synthesised in code with Web Audio (`src/audio.t
 ## Known limitations
 
 - 28 fixed levels. Best moves per level are stored per device (localStorage).
-- The how-to page still opens before the first game.
 
 ## Story
 
