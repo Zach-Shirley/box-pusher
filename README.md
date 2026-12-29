@@ -14,6 +14,8 @@ A box-pushing puzzle game. Help a little robot push every crate onto a glowing p
 - Walk into a crate to push it. One crate at a time, and never pull.
 - Get every crate onto a glowing pad to finish the level.
 - A crate pushed into a corner can never come out. It turns red and a "stuck" note appears. Undo (Z, U or Backspace) or Restart (R).
+- Hint (H) points at the next crate to push, from any position. If the level can no longer be finished, it takes you back to the last spot that still works. A solve with a hint earns up to ★★.
+- A dead end that isn't a corner is flagged too, after six more moves, so there is time to spot it yourself.
 - Finish in par moves for ★★★, or within 1.5× par (rounded down) for ★★.
 - Finishing a level opens the next ones, and you can skip up to three levels ahead. Esc or P pauses.
 
@@ -34,6 +36,7 @@ On Git Bash for Windows, set `MSYS_NO_PATHCONV=1` before passing `BASE_PATH`. Wh
 Vite and TypeScript with no runtime dependencies, drawn on a 2D canvas.
 
 - `src/engine.ts` holds the rules: moving and pushing, undo history, restart, stars, stuck-corner detection, and the shortest walking path for tap-to-walk. It also has a breadth-first solver that finds the fewest-moves solution.
+- `src/guide.ts` works backwards from the finished positions when a level starts, so it knows the fewest moves left from every position. Hints and dead-end warnings read from that table.
 - `scripts/gen-levels.mjs` made 24 of the 28 levels; the first four are hand-made warm-ups.
   1. It builds a random little room and places goals in it.
   2. Starting from the solved position, it searches backwards with "pull" moves to find the start that needs the most pushes.
@@ -45,7 +48,7 @@ All music and sound effects are synthesised in code with Web Audio (`src/audio.t
 
 ## Verification
 
-- `npm test` (8 tests):
+- `npm test` (12 tests):
   - pushing onto a goal wins;
   - walls and a second crate block a push;
   - undo and restart;
@@ -53,7 +56,9 @@ All music and sound effects are synthesised in code with Web Audio (`src/audio.t
   - tap-to-walk paths avoid crates;
   - all 28 levels re-solved with par equal to the true fewest moves;
   - stars;
-  - playing the solver's path wins in exactly par moves.
+  - playing the solver's path wins in exactly par moves;
+  - on all 28 levels the guide agrees with par and following hints wins in par;
+  - a hint for a straight run of pushes, dead ends away from corners, and undo making a level finishable again.
 - Headless Chromium (Playwright):
   - how-to, menu, play and level select at 1280×720, 390×844 and 844×390;
   - level 1 solved with real arrow keys in par (★★★, saved), and Enter goes to the next level;
@@ -71,7 +76,7 @@ All music and sound effects are synthesised in code with Web Audio (`src/audio.t
 ## Known limitations
 
 - 28 fixed levels. Best moves per level are stored per device (localStorage).
-- Only crates stuck in corners are flagged. Some other dead positions (like two crates side by side against a wall) aren't detected; Undo still gets you out.
+- The how-to page still opens before the first game.
 
 ## Story
 

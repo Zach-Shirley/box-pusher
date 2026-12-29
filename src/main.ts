@@ -1,5 +1,6 @@
 import './style.css';
-import { Puzzle, solution, type Dir } from './engine';
+import { DIRS, Puzzle, solution, type Dir } from './engine';
+import { Guide, type Hint } from './guide';
 import { LEVELS } from './levels';
 import { getPrefs, setMusic, setPlaying, setSfx, sfx, unlock } from './audio';
 
@@ -23,6 +24,12 @@ let state = 'menu' as State;
 let levelIdx = 0;
 let pz = new Puzzle(LEVELS[0]);
 let inside: boolean[] = pz.inside();
+let guide = new Guide(pz);
+let hint: Hint | null = null;    // the push being pointed at, until it's made or the crates move some other way
+let hinted = false;              // a hint was used this try, so it earns two stars at most
+let lostAt = -1;                 // the move after which the level could no longer be finished
+let rewind = 0;                  // > 0 while Hint is taking the player back to a spot that works
+const LOST_AFTER = 6;            // moves to spot it yourself before the game says so
 let W = 0, H = 0, dpr = 1, C = 40, ox = 0, oy = 0, clock = 0, last = performance.now();
 // animation: robot and crates slide from their old cells
 let anim = { t: 1, from: 0, boxFrom: -1, boxTo: -1 };
@@ -78,6 +85,24 @@ function drawRobot(x: number, y: number) {
   } else { g.fillStyle = '#5a92c8'; g.beginPath(); g.arc(cx, cy, r * 0.45, 0, 7); g.fill(); }
   g.restore();
 }
+/** Points at the crate to push next: a ring on it, an arrow to where it should go, and a dot where to stand. */
+function drawHint(h: Hint) {
+  const [dx, dy] = DIRS[h.dir], pulse = 0.5 + 0.5 * Math.sin(clock * 5);
+  const mid = (i: number) => { const [x, y] = cellXY(i); return [x + C / 2, y + C / 2] as const; };
+  const [ax, ay] = mid(h.cells[0]), [bx, by] = mid(h.cells[h.cells.length - 1]);
+  const stand = h.cells[0] - dx - dy * pz.W;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  if (pz.player !== stand) {
+    const [sx, sy] = mid(stand);
+    g.fillStyle = `rgba(255, 240, 160, ${0.45 + 0.4 * pulse})`; g.beginPath(); g.arc(sx, sy, C * 0.13, 0, 7); g.fill();
+  }
+  g.strokeStyle = `rgba(255, 240, 160, ${0.6 + 0.4 * pulse})`; g.lineWidth = Math.max(3, C * 0.08);
+  g.beginPath(); g.roundRect(ax - C * 0.44, ay - C * 0.44, C * 0.88, C * 0.88, C * 0.14); g.stroke();
+  const tip = C * 0.12, w = C * 0.2, ex = bx + dx * tip, ey = by + dy * tip;
+  const line = () => { g.beginPath(); g.moveTo(ax + dx * C * 0.1, ay + dy * C * 0.1); g.lineTo(ex, ey); g.moveTo(ex - dx * w - dy * w, ey - dy * w - dx * w); g.lineTo(ex, ey); g.lineTo(ex - dx * w + dy * w, ey - dy * w + dx * w); g.stroke(); };
+  g.strokeStyle = 'rgba(40, 24, 60, 0.75)'; g.lineWidth = Math.max(7, C * 0.19); line();
+  g.strokeStyle = '#fff0a0'; g.lineWidth = Math.max(3, C * 0.09); line();
+}
 function draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#2b2440'); grd.addColorStop(1, '#1a1428');
@@ -114,6 +139,7 @@ function draw() {
     const [x, y] = b === anim.boxTo && anim.t < 1 ? lerpCell(anim.boxFrom, anim.boxTo, t) : cellXY(b);
     drawCrate(x, y, pz.goals.has(b) && !(b === anim.boxTo && anim.t < 1), stuck.has(b));
   });
+  if (hint) drawHint(hint);
   const [rx, ry] = anim.t < 1 ? lerpCell(anim.from, pz.player, t) : cellXY(pz.player);
   drawRobot(rx, ry);
   for (const s of sparkles) {
@@ -129,7 +155,8 @@ function frame(now: number) {
   if (bumpT > 0) bumpT = Math.max(0, bumpT - dt * 5);
   for (const s of sparkles) s.t += dt * 1.4;
   while (sparkles.length && sparkles[0].t >= 1) sparkles.shift();
-  if (anim.t >= 1 && queue.length && state === 'play') doMove(queue.shift()!);
+  if (rewind > 0 && state === 'play' && (rewind -= dt) <= 0) stepBack();
+  if (anim.t >= 1 && queue.length && state === 'play' && !rewind) doMove(queue.shift()!);
   draw();
   requestAnimationFrame(frame);
 }
@@ -147,9 +174,35 @@ function doMove(d: Dir) {
     else sfx('push');
     const st = pz.stuckBoxes();
     if (st.length && st.includes(r.boxTo!)) sfx('stuck');
+    followHint(r.pushed!, r.boxTo!);
+    if (lostAt < 0 && guide.movesLeft() < 0) lostAt = pz.moves;
   } else sfx('step', pz.moves);
   hud();
   if (r.won) { queue.length = 0; winTimer = window.setTimeout(win, 380); }
+}
+/** After a push: shorten the arrow if it was the hinted one, otherwise put the hint away. */
+function followHint(box: number, to: number) {
+  if (!hint) return;
+  if (hint.cells[1] === to && pz.boxes[box] === to && pz.player === hint.cells[0]) hint.cells.shift(); else hint = null;
+  if (hint && hint.cells.length < 2) hint = null;
+}
+/** Undo one move at a time, quickly, until the level can be finished again. */
+function stepBack() {
+  if (guide.movesLeft() < 0 && pz.undo()) { anim.t = 1; sfx('undo'); rewind = 0.06; }
+  else rewind = 0;
+  if (guide.movesLeft() >= 0) { rewind = 0; lostAt = -1; }
+  hud();
+}
+function askHint() {
+  if (state !== 'play' || winTimer || rewind || hint) return;
+  queue.length = 0;
+  if (guide.movesLeft() < 0) { rewind = 0.001; return; }
+  hint = guide.hint(); hinted = true; sfx('click'); hud();
+}
+/** After an undo or a restart: the arrow may no longer fit, and the level may be fine again. */
+function tookBack() {
+  queue.length = 0; anim.t = 1; hint = null; if (guide.movesLeft() >= 0) lostAt = -1;
+  sfx('undo'); hud();
 }
 function burst(cell: number) {
   const [x, y] = cellXY(cell);
@@ -159,6 +212,8 @@ const coarse = matchMedia('(pointer: coarse)').matches;
 const TIPS = [
   coarse ? 'Swipe right to push the crate onto the ring' : 'Press → to push the crate onto the ring',
   'You can only push. Walk around to get behind the crate.',
+  '', '',
+  'Not sure where to start? Hint shows the next push.',
 ];
 function hud() {
   $('h-level').textContent = W < 460 ? `Lv ${levelIdx + 1}` : `Level ${levelIdx + 1}`;
@@ -166,9 +221,15 @@ function hud() {
   $('h-par').textContent = `par ${pz.def.par}`;
   $('h-crates').textContent = `${pz.onGoal}/${pz.boxes.length}`;
   $<HTMLButtonElement>('undo').disabled = !pz.canUndo;
-  $('stuck').hidden = !pz.stuckBoxes().length;
+  // a crate in a corner is flagged at once; other dead ends after a few more moves
+  const corner = pz.stuckBoxes().length > 0, lost = corner || (lostAt >= 0 && pz.moves - lostAt >= LOST_AFTER);
+  $('stuck').hidden = !lost;
+  $('stuck').textContent = corner ? 'A crate is stuck in a corner. Undo!' : 'You can\'t finish from here. Hint takes you back.';
+  $<HTMLButtonElement>('hint-btn').disabled = !!hint;
+  $('hint-btn').classList.toggle('glow', lost);
   // the first two levels explain themselves
-  const tip = !bestOf(levelIdx) && TIPS[levelIdx];
+  const n = hint ? hint.cells.length - 1 : 0;
+  const tip = hint ? `Push this crate ${hint.dir}${n > 1 ? ` ${n} squares` : ''}. A hint limits you to ★★.` : !bestOf(levelIdx) && TIPS[levelIdx];
   $('tip').hidden = !tip || state !== 'play' || winTimer > 0;
   if (tip) $('tip').textContent = tip;
 }
@@ -177,7 +238,8 @@ function banner(text: string) { const b = $('banner'); b.textContent = text; b.c
 // ---------- states ----------
 function start(i: number) {
   clearTimeout(winTimer); winTimer = 0;
-  levelIdx = i; pz = new Puzzle(LEVELS[i]); inside = pz.inside(); layout();
+  levelIdx = i; pz = new Puzzle(LEVELS[i]); inside = pz.inside(); guide = new Guide(pz); layout();
+  hint = null; hinted = false; lostAt = -1; rewind = 0;
   anim = { t: 1, from: pz.player, boxFrom: -1, boxTo: -1 }; facing = 'down'; queue.length = 0;
   state = 'play'; hideAll(); $('hud').hidden = false; $('tools').hidden = false;
   setPlaying(true); hud();
@@ -188,16 +250,18 @@ function win() {
   winTimer = 0;
   if (state !== 'play' || pz.onGoal !== pz.boxes.length) return;
   state = 'won'; setPlaying(false); sfx('win');
-  const best = store.best, prev = bestOf(levelIdx), record = !prev || pz.moves < prev;
-  if (record) { best[LEVELS[levelIdx].id] = pz.moves; store.best = best; }
-  const s = pz.stars();
+  const best = store.best, prev = bestOf(levelIdx), par = pz.def.par;
+  const moves = hinted ? Math.max(pz.moves, par + 1) : pz.moves;   // three stars are for working it out yourself
+  const record = !prev || moves < prev;
+  if (record) { best[LEVELS[levelIdx].id] = moves; store.best = best; }
+  const s = pz.stars(moves);
   $('end-title').textContent = levelIdx === LEVELS.length - 1 && solvedCount() === LEVELS.length ? 'Every level done!' : 'Level clear!';
   $('end-stars').innerHTML = '★'.repeat(s) + `<i style="color:rgba(255,255,255,.25);font-style:normal">${'★'.repeat(3 - s)}</i>`;
   $('end-text').textContent = `${pz.moves} moves (${pz.pushes} pushes). Par is ${pz.def.par}.` +
-    (s === 3 ? ' Perfect: that\'s the fewest possible!' : ` Finish in ${s === 2 ? pz.def.par : Math.floor(pz.def.par * 1.5)} moves for ${s === 2 ? '★★★' : '★★'}.`) +
-    (prev && record ? ` New best (was ${prev}).` : prev ? ` Your best is ${prev}.` : '');
+    (hinted && s === 2 ? ' Finish in par without a hint for ★★★.' : s === 3 ? ' Perfect: that\'s the fewest possible!' : ` Finish in ${s === 2 ? pz.def.par : Math.floor(pz.def.par * 1.5)} moves for ${s === 2 ? '★★★' : '★★'}.`) +
+    (prev && record ? (hinted ? '' : ` New best (was ${prev}).`) : prev ? ` Your best is ${prev}.` : '');
   $('end-next').hidden = levelIdx >= LEVELS.length - 1;
-  $('end-retry').textContent = s === 3 ? 'Play again' : 'Try for fewer moves';
+  $('end-retry').textContent = s === 3 ? 'Play again' : hinted ? 'Try without a hint' : 'Try for fewer moves';
   $('tools').hidden = true; $('stuck').hidden = true; $('tip').hidden = true;
   show('end');
 }
@@ -220,6 +284,7 @@ function openMenu() {
   $('records').textContent = n ? `Solved ${n}/${LEVELS.length} · ${stars}/${LEVELS.length * 3} ★` : '';
   $('play').textContent = n ? (n === LEVELS.length ? 'Play again' : `Continue: level ${nextLevel() + 1}`) : 'Play';
   // a calm demo board behind the menu
+  hint = null; rewind = 0;
   pz = new Puzzle(LEVELS[Math.min(nextLevel(), LEVELS.length - 1)]); inside = pz.inside(); layout();
   syncToggles(); show('menu');
 }
@@ -248,8 +313,9 @@ click('end-retry', () => start(levelIdx));
 click('end-levels', openLevels);
 click('music-btn', () => { setMusic(!getPrefs().music); syncToggles(); });
 click('sfx-btn', () => { setSfx(!getPrefs().sfx); syncToggles(); });
-$('undo').addEventListener('click', () => { unlock(); if (state === 'play' && !winTimer && pz.undo()) { queue.length = 0; anim.t = 1; sfx('undo'); hud(); } });
-$('reset').addEventListener('click', () => { unlock(); if (state === 'play' && !winTimer && pz.moves) { pz.restart(); queue.length = 0; anim.t = 1; sfx('undo'); hud(); } });
+$('undo').addEventListener('click', () => { unlock(); if (state === 'play' && !winTimer && !rewind && pz.undo()) tookBack(); });
+$('reset').addEventListener('click', () => { unlock(); if (state === 'play' && !winTimer && !rewind && pz.moves) { pz.restart(); hinted = false; tookBack(); } });
+$('hint-btn').addEventListener('click', () => { unlock(); askHint(); });
 
 const KEYS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' };
 addEventListener('keydown', e => {
@@ -260,6 +326,7 @@ addEventListener('keydown', e => {
     if (d) { e.preventDefault(); if (queue.length < QMAX && !winTimer) queue.push(d); return; }
     if (e.code === 'KeyZ' || e.code === 'KeyU' || e.code === 'Backspace') { e.preventDefault(); $('undo').click(); return; }
     if (e.code === 'KeyR') { $('reset').click(); return; }
+    if (e.code === 'KeyH') { askHint(); return; }
   }
   if (state === 'won' && (e.code === 'Enter' || e.code === 'Space') && document.activeElement === document.body) { e.preventDefault(); $('end-next').hidden ? $('end-retry').click() : $('end-next').click(); }
 });
@@ -288,7 +355,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
 
-(window as unknown as Record<string, unknown>).__box = { get state() { return state; }, get puzzle() { return pz; }, get layout() { return { C, ox, oy }; }, start, solution: (i: number) => solution(LEVELS[i]) };
+(window as unknown as Record<string, unknown>).__box = { get state() { return state; }, get puzzle() { return pz; }, get layout() { return { C, ox, oy }; }, get hint() { return hint; }, movesLeft: () => guide.movesLeft(), start, solution: (i: number) => solution(LEVELS[i]) };
 
 if (!localStorage.getItem(`${KEY}.seenHow`)) { openMenu(); show('how'); } else openMenu();
 requestAnimationFrame(frame);
